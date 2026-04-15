@@ -21,6 +21,17 @@ import AddBoxIcon from "@mui/icons-material/AddBox";
 import RegistroProducto from "./RegistroProducto";
 import "../style/inventario.css";
 
+// Función para darle un formato limpio a la fecha (DD/MM/YYYY)
+const formatearFecha = (fechaString) => {
+  if (!fechaString) return "N/A";
+  const fecha = new Date(fechaString);
+  return fecha.toLocaleDateString("es-ES", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  });
+};
+
 const Inventario = () => {
   const [busqueda, setBusqueda] = useState("");
   const [productos, setProductos] = useState([]);
@@ -136,6 +147,11 @@ const Inventario = () => {
                   <TableCell
                     sx={{ fontWeight: "bold", bgcolor: "background.paper" }}
                   >
+                    Imagen
+                  </TableCell>
+                  <TableCell
+                    sx={{ fontWeight: "bold", bgcolor: "background.paper" }}
+                  >
                     Código
                   </TableCell>
                   <TableCell
@@ -148,7 +164,6 @@ const Inventario = () => {
                   >
                     Cantidad
                   </TableCell>
-
                   <TableCell
                     sx={{ fontWeight: "bold", bgcolor: "background.paper" }}
                   >
@@ -163,6 +178,11 @@ const Inventario = () => {
                     sx={{ fontWeight: "bold", bgcolor: "background.paper" }}
                   >
                     P. Total
+                  </TableCell>
+                  <TableCell
+                    sx={{ fontWeight: "bold", bgcolor: "background.paper" }}
+                  >
+                    Fecha Registro
                   </TableCell>
                   <TableCell
                     sx={{ fontWeight: "bold", bgcolor: "background.paper" }}
@@ -189,6 +209,18 @@ const Inventario = () => {
                     hover
                     sx={{ "&:last-child td, &:last-child th": { border: 0 } }}
                   >
+                    <TableCell>
+                      {producto.imagen ? (
+                        <Box 
+                          component="img" 
+                          src={`http://localhost:3001/uploads/${producto.imagen}`} 
+                          alt={producto.nombre_producto}
+                          sx={{ width: 50, height: 50, objectFit: 'cover', borderRadius: 1 }}
+                        />
+                      ) : (
+                        <Typography variant="caption" color="text.secondary">Sin imagen</Typography>
+                      )}
+                    </TableCell>
                     <TableCell>{producto.codigo_producto}</TableCell>
                     <TableCell sx={{ maxWidth: 300 }}>
                       {producto.nombre_producto}
@@ -201,7 +233,9 @@ const Inventario = () => {
                     <TableCell>
                       ${parseFloat(producto.precio_total).toFixed(2)}
                     </TableCell>
-
+                    <TableCell>
+                      {formatearFecha(producto.fecha_Registrarproducto)}
+                    </TableCell>
                     <TableCell>{producto.proveedor}</TableCell>
                     <TableCell>{producto.color}</TableCell>
                     <TableCell>{producto.dimensiones}</TableCell>
@@ -222,4 +256,5 @@ const Inventario = () => {
     </Container>
   );
 };
+
 export default Inventario;

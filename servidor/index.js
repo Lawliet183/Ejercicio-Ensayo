@@ -1,6 +1,8 @@
 const express = require("express");
 const mysql = require("mysql2");
 const cors = require("cors");
+const multer = require("multer");
+const path = require("path");
 const app = express();
 const PORT = 3001;
 
@@ -8,9 +10,9 @@ const PORT = 3001;
 const db = mysql.createConnection({
   host: "localhost",
   user: "root",
-  password: "query_sql", // Cambia por la contraseña de tu base de datos
+  password: "admin", // Cambia por la contraseña de tu base de datos
   port: "3306", // Cambia según tu configuración
-  database: "empresasublimacion_bordados", // Asegúrate de que este sea el nombre correcto
+  database: "empresasublimacion_bordados", 
 });
 
 // Conectar a la base de datos
@@ -19,13 +21,26 @@ db.connect((err) => {
     console.error("Error al conectar a la base de datos:", err);
     return;
   }
-  
   console.log("Conexión exitosa a la base de datos");
 });
 
 // Middleware
 app.use(cors());
 app.use(express.json());
+
+// Servir la carpeta 'uploads' estáticamente para las imágenes
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+
+// Configuración de Multer para el guardado de imágenes
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, 'uploads/');
+  },
+  filename: (req, file, cb) => {
+    cb(null, Date.now() + '-' + file.originalname.replace(/\s+/g, '-'));
+  }
+});
+const upload = multer({ storage: storage });
 
 // Ruta para el inicio de sesión 
 app.post("/api/login", (req, res) => {
@@ -77,7 +92,7 @@ app.post("/api/registrar-cliente", (req, res) => {
 
     res.status(201).json({
       message: "Cliente registrado exitosamente",
-      id: result.insertId, // Clave cambiada a 'id'
+      id: result.insertId,
     });
   });
 });
@@ -87,12 +102,9 @@ app.get("/api/clientes", (req, res) => {
 
   db.query(query, (err, result) => {
     if (err) {
-      console.log("Entró al bloque de error"); // Agrega este log temporalmente
-      console.error("Error al recuperar los clientes:", err); // Cambiado "error" por "err"
+      console.error("Error al recuperar los clientes:", err);
       return res.status(500).json({ error: "Error al recuperar los clientes" });
     }
-
-    console.log("Consulta realizada correctamente"); // Log temporal
     res.status(200).json(result);
   });
 });
@@ -109,16 +121,12 @@ app.get("/api/productos", (req, res) => {
   db.query(SQL_QUERY, [search, search], (err, result) => {
     if (err) {
       console.error("Error al obtener los productos:", err);
-      return res
-        .status(500)
-        .json({ error: "Error al recuperar los productos" });
+      return res.status(500).json({ error: "Error al recuperar los productos" });
     }
-
     res.status(200).json(result);
   });
 });
 
-// Agregar después de la ruta de registrar-producto
 app.post("/api/registrar-factura", (req, res) => {
   const {
     id_cliente,
@@ -149,7 +157,6 @@ app.post("/api/registrar-factura", (req, res) => {
       cantidad,
       precio_unitario,
       precio_total,
-
       anticipo,
       saldo,
       fecha_pedido,
@@ -169,13 +176,12 @@ app.post("/api/registrar-factura", (req, res) => {
   );
 });
 
-//REGISTRAR PRODUCTO
-app.post("/api/registrar-producto", (req, res) => {
+// REGISTRAR PRODUCTO (MODIFICADO PARA RECIBIR IMAGEN)
+app.post("/api/registrar-producto", upload.single('imagen'), (req, res) => {
   const {
     codigo_producto,
     nombre_producto,
     cantidad,
-
     tipo_compra,
     precio_unitario,
     proveedor,
@@ -184,15 +190,18 @@ app.post("/api/registrar-producto", (req, res) => {
     fecha_Registrarproducto,
   } = req.body;
 
+  const imagen = req.file ? req.file.filename : null;
+
   if (!nombre_producto || !cantidad || !tipo_compra || !precio_unitario) {
     return res.status(400).json({ error: "Faltan campos obligatorios" });
   }
 
-  // Convertir a unidades aquí
-  const cantidadEnUnidades =
-    tipo_compra === "docena" ? cantidad * 12 : cantidad;
+  // Aseguramos que vengan como números desde el FormData
+  const cantidadNum = Number(cantidad);
+  const precioUnitarioNum = Number(precio_unitario);
 
-  const precio_total = precio_unitario * cantidadEnUnidades;
+  const cantidadEnUnidades = tipo_compra === "docena" ? cantidadNum * 12 : cantidadNum;
+  const precio_total = precioUnitarioNum * cantidadEnUnidades;
 
   const fecha_registro =
     fecha_Registrarproducto ||
@@ -204,8 +213,8 @@ app.post("/api/registrar-producto", (req, res) => {
       cantidad, tipo_compra,
       precio_unitario, precio_total, proveedor,
       fecha_Registrarproducto, color,
-      dimensiones
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      dimensiones, imagen
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `;
 
   db.query(
@@ -213,20 +222,20 @@ app.post("/api/registrar-producto", (req, res) => {
     [
       codigo_producto || null,
       nombre_producto,
-      cantidadEnUnidades, // Guardamos en unidades tipo_compra,
-      precio_unitario,
+      cantidadEnUnidades, 
+      tipo_compra,       
+      precioUnitarioNum,
       precio_total,
       proveedor || null,
       fecha_registro,
       color || null,
       dimensiones || null,
+      imagen
     ],
     (err, result) => {
       if (err) {
         console.error("Error al insertar el producto:", err);
-        return res
-          .status(500)
-          .json({ error: "Error al registrar el producto" });
+        return res.status(500).json({ error: "Error al registrar el producto" });
       }
       res.status(201).json({
         message: "Producto registrado exitosamente",
@@ -253,9 +262,7 @@ app.get("/api/facturas", (req, res) => {
   db.query(SQL_QUERY, (err, results) => {
     if (err) {
       console.error("Error al obtener facturas:", err);
-      return res
-        .status(500)
-        .json({ error: "Error al obtener el historial de facturas" });
+      return res.status(500).json({ error: "Error al obtener el historial de facturas" });
     }
 
     if (results.length === 0) {
@@ -287,12 +294,10 @@ app.get("/api/facturas", (req, res) => {
     res.status(200).json(formattedResults);
   });
 });
-// Agregar estas rutas en tu archivo Node.js
 
 // Libro Diario
 app.get("/api/libro-diario", (req, res) => {
   const query = "SELECT * FROM libro_diario ORDER BY fecha DESC";
-  
   db.query(query, (err, results) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json(results);
@@ -307,7 +312,6 @@ app.get("/api/libro-mayor", (req, res) => {
     FROM libro_mayor lm
     JOIN plan_cuentas pc ON lm.id_cuenta = pc.id_cuenta GROUP BY pc.codigo_cuenta, pc.nombre_cuenta
   `;
-  
   db.query(query, (err, results) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json(results);
@@ -325,7 +329,6 @@ app.get("/api/balance-general", (req, res) => {
     LEFT JOIN libro_mayor ON plan_cuentas.id_cuenta = libro_mayor.id_cuenta GROUP BY codigo_cuenta, 
       nombre_cuenta, tipo
   `;
-  
   db.query(query, (err, results) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json(results);
@@ -339,7 +342,6 @@ app.get("/api/estado-resultados", (req, res) => {
     LEFT JOIN libro_mayor lm ON pc.id_cuenta = lm.id_cuenta WHERE pc.tipo IN ('ingreso', 'gasto')
     GROUP BY pc.codigo_cuenta, pc.nombre_cuenta, pc.tipo
   `;
-  
   db.query(query, (err, results) => {
     if (err) return res.status(500).json({ error: err.message });
     res.json(results);
